@@ -3,7 +3,7 @@
   "info": {
     "title": "Cyraduct",
     "description": "Open, vendor-neutral reliance and consequence-boundary protocol. Receipts are Ed25519-signed and independently verifiable via /v1/public-key \u2014 no trust in this server required to verify one. See /v1/conformance/fixtures for published test vectors, including cases the protocol must refuse.",
-    "version": "0.2.2"
+    "version": "0.3.0"
   },
   "paths": {
     "/v1/advisory/evaluate": {
@@ -13,15 +13,33 @@
         ],
         "summary": "Evaluate",
         "operationId": "evaluate_v1_advisory_evaluate_post",
+        "parameters": [
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ActionRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -69,6 +87,22 @@
                 }
               ],
               "title": "X-Cyraduct-Attested-Key"
+            }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
             }
           }
         ],
@@ -121,6 +155,22 @@
               "type": "string",
               "title": "Receipt Id"
             }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
+            }
           }
         ],
         "responses": {
@@ -153,7 +203,7 @@
           "attested"
         ],
         "summary": "Revoke",
-        "description": "Full admin key: may revoke any receipt. Test key: may only revoke\na receipt whose agent_id is in the test namespace (see app/auth.py).",
+        "description": "Customer key: its own receipts. Full admin key: any receipt. Test key:\nonly test-namespace receipts that belong to no customer (see app/auth.py).",
         "operationId": "revoke_v1_attested_revoke__receipt_id__post",
         "parameters": [
           {
@@ -179,6 +229,22 @@
                 }
               ],
               "title": "X-Cyraduct-Admin-Key"
+            }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
             }
           }
         ],
@@ -210,7 +276,7 @@
           "attested"
         ],
         "summary": "Revoke Agent",
-        "description": "Fleet/agent-scoped revocation: invalidate every currently-active\nreceipt this agent holds. Full admin key: any agent. Test key: only\nagents in the test namespace.",
+        "description": "Fleet/agent-scoped revocation: invalidate every currently-active\nreceipt this agent holds. Customer key: its own receipts only. Full admin\nkey: any agent, across customers. Test key: only agents in the test\nnamespace, and never a customer's receipts.",
         "operationId": "revoke_agent_v1_attested_revoke_agent__agent_id__post",
         "parameters": [
           {
@@ -252,6 +318,22 @@
                 }
               ],
               "title": "X-Cyraduct-Admin-Key"
+            }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
             }
           }
         ],
@@ -317,6 +399,22 @@
                 }
               ],
               "title": "X-Cyraduct-Broker-Key"
+            }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
             }
           }
         ],
@@ -510,6 +608,271 @@
               "title": "Limit"
             }
           },
+          {
+            "name": "x-cyraduct-admin-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/tenants": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Tenant",
+        "description": "Provision a tenant. The API key is returned exactly once; only its\nhash is stored. Full admin only.",
+        "operationId": "create_tenant_v1_admin_tenants_post",
+        "parameters": [
+          {
+            "name": "x-cyraduct-admin-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Tenants",
+        "operationId": "list_tenants_v1_admin_tenants_get",
+        "parameters": [
+          {
+            "name": "x-cyraduct-admin-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/rotate-key": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Rotate Tenant Key",
+        "description": "Replace a lost or leaked key. The new key is returned exactly once.",
+        "operationId": "rotate_tenant_key_v1_admin_tenants__tenant_id__rotate_key_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "x-cyraduct-admin-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/revoke": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoke Tenant",
+        "description": "Disable a tenant's key and revoke every receipt it holds.",
+        "operationId": "revoke_tenant_v1_admin_tenants__tenant_id__revoke_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "x-cyraduct-admin-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/posture": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Security Posture",
+        "description": "Read-only deployment self-check for operators. Reports booleans and\nnames only -- never a secret value -- so it is safe to paste into a\nticket. Lets you confirm production configuration with one request and\nwithout any startup-crash risk.",
+        "operationId": "security_posture_v1_admin_posture_get",
+        "parameters": [
           {
             "name": "x-cyraduct-admin-key",
             "in": "header",
@@ -790,6 +1153,22 @@
               ],
               "title": "X-Cyraduct-Admin-Key"
             }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
+            }
           }
         ],
         "responses": {
@@ -846,6 +1225,22 @@
               ],
               "title": "X-Cyraduct-Admin-Key"
             }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
+            }
           }
         ],
         "responses": {
@@ -892,6 +1287,22 @@
                 }
               ],
               "title": "X-Cyraduct-Runtime-Key"
+            }
+          },
+          {
+            "name": "x-cyraduct-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cyraduct-Api-Key"
             }
           }
         ],
@@ -2311,6 +2722,19 @@
           "value"
         ],
         "title": "SignatureInfo"
+      },
+      "TenantCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TenantCreateRequest"
       },
       "ValidationError": {
         "properties": {
