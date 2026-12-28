@@ -72,6 +72,7 @@ def test_action_runs_once_and_only_after_a_named_person_approves(sink):
 
     listed = client.get("/v1/approvals/pending", headers=person_key).json()
     assert listed["approver"] == "Ada Approver"
+    assert listed["organisation"] == "Full path"
     assert [i["action"]["payload"] for i in listed["pending"]] == [CHANGE["payload"]]
 
     assert _decide(waiting, person_key, reason="Called the supplier").status_code == 200

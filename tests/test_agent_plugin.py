@@ -1,4 +1,5 @@
 """The agent plugin at /mcp, and the free trial that gives people a key for it."""
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -152,6 +153,7 @@ def test_sign_up_rules(monkeypatch):
     sent = []
     monkeypatch.setattr("app.routers.signup.send_to_owner", lambda *a: sent.append(a))
     trial, _, _ = _trial("Told")
+    assert sent[0][2] == "ada@example.com"  # Reply reaches the customer, not the owner's own mailbox
     assert "Told" in sent[0][1] and trial["agent_key"] not in str(sent) and trial["approver_key"] not in str(sent)
     listed = next(t for t in client.get("/v1/admin/tenants", headers=ADMIN).json()["tenants"] if t["tenant_id"] == trial["tenant_id"])
     assert (listed["plan"], listed["contact_email"], listed["receipts"]) == ("trial", "ada@example.com", 0)
@@ -178,3 +180,26 @@ def test_start_page_loads_nothing_from_elsewhere():
     r = client.get("/start")
     policy = r.headers["content-security-policy"]
     assert r.status_code == 200 and "unsafe" not in policy and "default-src 'none'" in policy and "innerHTML" not in r.text
+
+
+def test_reply_goes_to_the_visitor_and_never_costs_the_alert(monkeypatch):
+    calls = []
+
+    def provider(refuse):
+        def post(url, headers, json, timeout):
+            calls.append(dict(json))
+            status = 422 if refuse and "reply_to" in json else 200
+            return httpx.Response(status, request=httpx.Request("POST", url))
+        return post
+
+    monkeypatch.setenv("RESEND_API_KEY", "test-only")
+    monkeypatch.setenv("PARTNER_NOTIFICATION_FROM", "Cyraduct <hello@example.com>")
+    submission = {"name": "Vera", "company": "V", "email": "vera@example.com", "partner_type": "AI Platform", "message": "Hello there, a question."}
+    monkeypatch.setattr(partner_notification.httpx, "post", provider(refuse=False))
+    assert partner_notification.notify_partner_submission(submission) == (True, None)
+    assert [c["reply_to"] for c in calls] == ["vera@example.com"]
+
+    calls.clear()
+    monkeypatch.setattr(partner_notification.httpx, "post", provider(refuse=True))
+    assert partner_notification.notify_partner_submission(submission) == (True, None)
+    assert ["reply_to" in c for c in calls] == [True, False]

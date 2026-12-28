@@ -127,11 +127,11 @@ async function load(done) {
   $("enter").hidden = true;
   $("leave").hidden = false;
   $("list").replaceChildren(...answer.pending.map(card));
-  if (!answer.pending.length) $("list").append(make("p", "Nothing is waiting for you."));
+  if (!answer.pending.length) $("list").append(make("p", `Nothing is waiting for ${answer.organisation}. If you expected a request, check that you used the key for the right account.`));
   const again = make("button", "Check again", "plain");
   again.onclick = () => load().catch((error) => say(error.message, true));
   $("list").append(again);
-  say(done ?? `Signed in as ${answer.approver}.`);
+  say(done ?? `Signed in as ${answer.approver}, for ${answer.organisation}.`);
 }
 $("enter").onsubmit = (event) => {
   event.preventDefault();
