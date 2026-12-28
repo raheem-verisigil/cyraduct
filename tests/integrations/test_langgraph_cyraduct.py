@@ -20,8 +20,8 @@ def app_transport(monkeypatch):
     monkeypatch.setattr(config, "ENVIRONMENT", "test")
     monkeypatch.setattr(config, "RUNTIME_API_KEY", "langgraph-test-key")
     monkeypatch.setattr(storage, "get_kill_switch", lambda: {"active": False, "reason": None})
-    monkeypatch.setattr(storage, "get_last_receipt_hash", lambda _agent_id: None)
-    monkeypatch.setattr(storage, "save_receipt", lambda _receipt: None)
+    monkeypatch.setattr(storage, "get_last_receipt_hash", lambda _agent_id, **_kwargs: None)
+    monkeypatch.setattr(storage, "save_receipt", lambda _receipt, **_kwargs: None)
     monkeypatch.setattr(storage, "append_audit", lambda *_args, **_kwargs: None)
     return httpx.ASGITransport(app=app)
 
