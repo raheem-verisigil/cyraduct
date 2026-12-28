@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from app import auth, config, receipts, storage
 from app.rate_limit import limiter
 from app.runtime import RuntimeActionRequest, RuntimeDecision, evaluate
-from app.tenancy import audit_tag, current_tenant
+from app.tenancy import audit_tag, current_tenant, require_quota
 
 router = APIRouter(prefix="/v1/runtime", tags=["runtime"])
 
@@ -24,6 +24,7 @@ def evaluate_runtime(
             config.RUNTIME_API_KEY,
             "CYRADUCT_RUNTIME_API_KEY",
         )
+    require_quota(tenant)
 
     if storage.get_kill_switch()["active"]:
         storage.append_audit(

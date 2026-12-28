@@ -59,6 +59,19 @@ TEST_AGENT_PREFIX = os.environ.get("CYRADUCT_TEST_AGENT_PREFIX", "test-")
 # How long an action waits for a person. The waiting action is deleted afterwards.
 APPROVAL_WINDOW_SECONDS = int(os.environ.get("CYRADUCT_APPROVAL_WINDOW_SECONDS", 24 * 3600))
 
+# Where customers reach this service. Used in the links it hands out.
+PUBLIC_URL = os.environ.get("CYRADUCT_PUBLIC_URL", "https://api.cyraduct.com").rstrip("/")
+
+# Websites whose pages may call this API from a browser.
+ALLOWED_ORIGINS = [
+    origin.strip() for origin in os.environ.get("CYRADUCT_ALLOWED_ORIGINS", "https://cyraduct.com").split(",") if origin.strip()
+]
+
+# Free trials anyone can start. A monthly limit counts receipts: an approved action uses two.
+SIGNUP_OPEN = os.environ.get("CYRADUCT_SIGNUP_OPEN", "true").lower() in ("1", "true", "yes")
+TRIALS_PER_DAY = int(os.environ.get("CYRADUCT_TRIALS_PER_DAY", 50))
+TRIAL_RECEIPTS_PER_MONTH = int(os.environ.get("CYRADUCT_TRIAL_RECEIPTS_PER_MONTH", 200))
+
 POLICY_PACK_DIR = os.environ.get("CYRADUCT_POLICY_DIR", "policy_packs")
 
 

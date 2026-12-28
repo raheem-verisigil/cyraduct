@@ -1,0 +1,14 @@
+{
+  "name": "any_action_approval_v1",
+  "version": "0.1.0",
+  "signed_by": "cyraduct-reference (unsigned placeholder - replace with a real domain-authority signature before production use)",
+  "description": "Every action waits for a named approver, whatever it is. Used by the agent plugin.",
+  "rules": [
+    {
+      "id": "any.conditional.human_approval",
+      "when": {},
+      "effect": "conditional",
+      "reason": "This action needs a named approver"
+    }
+  ]
+}

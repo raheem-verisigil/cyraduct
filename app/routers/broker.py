@@ -40,6 +40,10 @@ async def execute(
     if not tenant and not public_demo:
         auth.require_service_key(x_cyraduct_broker_key, config.BROKER_API_KEY, "CYRADUCT_BROKER_API_KEY")
 
+    if tenant and storage.is_trial(tenant):
+        # Anyone can start a trial, so a trial must not be able to send requests from this server.
+        raise HTTPException(status_code=403, detail="The broker is not part of the free trial")
+
     kill = storage.get_kill_switch()
     if kill["active"]:
         storage.append_audit("broker_blocked_kill_switch", {"agent_id": req.agent_id, "receipt_id": receipt_id, "reason": kill["reason"]})

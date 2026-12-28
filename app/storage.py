@@ -28,7 +28,7 @@ from typing import Optional, List
 
 from sqlalchemy import (
     create_engine, MetaData, Table, Column, String, Integer, Text, select,
-    insert, update, delete as sa_delete, desc, asc, text,
+    insert, update, delete as sa_delete, desc, asc, text, func,
 )
 from sqlalchemy.pool import NullPool
 from sqlalchemy import (
@@ -144,6 +144,8 @@ tenants_table = Table(
     Column("key_hash", String, nullable=False, unique=True, index=True),
     Column("created_at", String, nullable=False),
     Column("revoked", Integer, nullable=False, default=0),
+    Column("plan", String, nullable=True),  # "trial" for a free sign-up, empty for a customer you added
+    Column("contact_email", String, nullable=True),  # as typed at sign-up, not verified
 )
 
 
@@ -176,7 +178,11 @@ approval_requests_table = Table(
 def init_db():
     metadata.create_all(_engine)
     _migrate_add_consumed_at_column()
-    _migrate_add_receipt_tenant_column()
+    _add_missing_column("receipts", "tenant_id")
+    _add_missing_column("tenants", "plan")
+    _add_missing_column("tenants", "contact_email")
+    with _engine.begin() as conn:
+        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_receipts_tenant_id ON receipts (tenant_id)")
     _migrate_partner_attribution_columns()
     with _engine.begin() as conn:
         exists = conn.execute(
@@ -272,23 +278,21 @@ def _migrate_add_consumed_at_column():
         pass
 
 
-def _migrate_add_receipt_tenant_column():
-    """Add the nullable tenant_id column to a pre-existing receipts table.
+def _add_missing_column(table: str, column: str):
+    """Add a nullable text column to a table that an earlier version created.
     The web service and the backup job may both do this at once, so a failure
     only matters if the column is still missing afterwards. Then it must stop
-    the start-up: without the column no receipt can be saved."""
+    the start-up, because the code cannot work without it."""
     def missing() -> bool:
-        return "tenant_id" not in {c["name"] for c in inspect(_engine).get_columns("receipts")}
+        return column not in {c["name"] for c in inspect(_engine).get_columns(table)}
 
     if missing():
         try:
             with _engine.begin() as conn:
-                conn.exec_driver_sql("ALTER TABLE receipts ADD COLUMN tenant_id VARCHAR")
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} VARCHAR")
         except Exception:
             if missing():
                 raise
-    with _engine.begin() as conn:
-        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_receipts_tenant_id ON receipts (tenant_id)")
 
 
 def _migrate_partner_attribution_columns():
@@ -448,7 +452,7 @@ def _hash_api_key(api_key: str) -> str:
     return hashlib.sha256(api_key.encode()).hexdigest()
 
 
-def create_tenant(name: str) -> dict:
+def create_tenant(name: str, plan: Optional[str] = None, contact_email: Optional[str] = None) -> dict:
     """Creates a tenant and returns its API key ONCE. Only a SHA-256 hash of
     the key is stored; a lost key cannot be recovered, only replaced."""
     tenant_id = new_id("tnt")
@@ -456,7 +460,7 @@ def create_tenant(name: str) -> dict:
     with _lock, _engine.begin() as conn:
         conn.execute(insert(tenants_table).values(
             tenant_id=tenant_id, name=name, key_hash=_hash_api_key(api_key),
-            created_at=datetime.now(timezone.utc).isoformat(), revoked=0,
+            created_at=datetime.now(timezone.utc).isoformat(), revoked=0, plan=plan, contact_email=contact_email,
         ))
     return {"tenant_id": tenant_id, "name": name, "api_key": api_key}
 
@@ -472,14 +476,41 @@ def get_tenant_id_by_key(api_key: str) -> Optional[str]:
     return row[0]
 
 
+def is_trial(tenant_id: str) -> bool:
+    with _lock, _engine.begin() as conn:
+        return conn.execute(
+            select(tenants_table.c.plan).where(tenants_table.c.tenant_id == tenant_id)
+        ).scalar() == "trial"
+
+
+def trials_started_since(since: str) -> int:
+    with _lock, _engine.begin() as conn:
+        return conn.execute(
+            select(func.count()).select_from(tenants_table)
+            .where(tenants_table.c.plan == "trial", tenants_table.c.created_at >= since)
+        ).scalar()
+
+
+def receipts_issued_since(tenant_id: str, since: str) -> int:
+    with _lock, _engine.begin() as conn:
+        return conn.execute(
+            select(func.count()).select_from(receipts_table)
+            .where(receipts_table.c.tenant_id == tenant_id, receipts_table.c.issued_at >= since)
+        ).scalar()
+
+
 def list_tenants() -> list:
+    """Every customer, with how much they use the service."""
+    t, r = tenants_table.c, receipts_table.c
     with _lock, _engine.begin() as conn:
         rows = conn.execute(
-            select(tenants_table.c.tenant_id, tenants_table.c.name,
-                   tenants_table.c.created_at, tenants_table.c.revoked)
-            .order_by(asc(tenants_table.c.created_at))
-        ).fetchall()
-    return [{"tenant_id": r[0], "name": r[1], "created_at": r[2], "revoked": bool(r[3])} for r in rows]
+            select(t.tenant_id, t.name, t.created_at, t.revoked, t.plan, t.contact_email,
+                   func.count(r.receipt_id).label("receipts"), func.max(r.issued_at).label("last_used_at"))
+            .select_from(tenants_table.outerjoin(receipts_table, r.tenant_id == t.tenant_id))
+            .group_by(t.tenant_id, t.name, t.created_at, t.revoked, t.plan, t.contact_email)
+            .order_by(asc(t.created_at))
+        ).mappings().all()
+    return [{**row, "revoked": bool(row["revoked"])} for row in rows]
 
 
 def rotate_tenant_key(tenant_id: str) -> Optional[str]:

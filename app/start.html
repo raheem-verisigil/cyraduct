@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start free | Cyraduct</title>
+<meta name="description" content="Make your AI agent ask a person before it acts. Free trial, ready in two minutes.">
+<style>
+:root { color-scheme: dark; --bg: #07111f; --panel: #0d1b2d; --line: #24384f; --text: #eaf2f8; --muted: #a3b5c6; --go: #67e8f9; --stop: #fca5a5; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
+main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 48px 0 72px; }
+h1 { font-size: 34px; line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h1:focus { outline: none; }
+h2 { font-size: 20px; line-height: 1.3; margin: 0 0 8px; }
+p { margin: 0 0 14px; }
+a { color: var(--go); }
+.lead { font-size: 18px; color: var(--muted); margin-bottom: 28px; }
+.muted { color: var(--muted); font-size: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; margin-bottom: 18px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid #4b647e; border-radius: 8px; padding: 11px 12px; margin-bottom: 16px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin-bottom: 16px; }
+.check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--go); }
+button { font: inherit; font-weight: 600; border-radius: 8px; padding: 10px 18px; min-height: 44px; border: 1px solid transparent; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+.go { background: var(--go); color: #06202a; }
+.plain { background: transparent; color: var(--text); border-color: #4b647e; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow-x: auto; font-size: 14px; margin: 0 0 12px; }
+#prompt { white-space: pre-wrap; }
+summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+#message { color: var(--stop); min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+<div id="before">
+<h1>Make your AI agent ask before it acts</h1>
+<p class="lead">Connect Cyraduct to your agent. It asks you first, waits for your answer, and keeps signed proof of who approved what.</p>
+<form id="form" class="panel">
+<label for="organisation">Organisation or project</label>
+<input id="organisation" required minlength="2" maxlength="120" autocomplete="organization">
+<label for="name">Your full name, shown on your approvals</label>
+<input id="name" required minlength="2" maxlength="120" autocomplete="name">
+<label for="email">Email</label>
+<input id="email" type="email" required maxlength="254" autocomplete="email">
+<label class="check"><input id="test" type="checkbox" required><span>I will use made-up data only. No real payments, customer data or passwords.</span></label>
+<div id="message" role="alert"></div>
+<button class="go">Start free trial</button>
+</form>
+<p class="muted">Free: about 100 approvals a month, no card. Cyraduct is an early product, and no outside firm has tested its security yet.</p>
+<p class="muted">We keep your name, email and organisation to run the trial and contact you about it. Your keys are stored only as fingerprints. What your agent asks for is deleted once you decide, or after the request expires. Signed receipts are kept, and hold your name but not the details. To have your data removed, write to <a href="mailto:hello@cyraduct.com">hello@cyraduct.com</a>.</p>
+</div>
+<div id="after" hidden>
+<h1 id="ready" tabindex="-1">Your trial is ready</h1>
+<p class="lead">You have two keys. You can copy them only now, so save both before you close this page.</p>
+<section class="panel">
+<h2>1. Your approver key</h2>
+<p>This is you. Save it in your password manager, and never give it to an AI agent.</p>
+<button class="go" type="button" data-copy="approver">Copy approver key</button>
+</section>
+<section class="panel">
+<h2>2. Your agent key</h2>
+<p>This is for your AI agent. It can ask for approval, but it can never approve.</p>
+<button class="go" type="button" data-copy="agent">Copy agent key</button>
+</section>
+<section class="panel">
+<h2>3. Connect your agent</h2>
+<p>Choose your agent. The keys are left out below so that nobody can read them over your shoulder.</p>
+<details open><summary>Claude Code</summary><pre id="claude"></pre><button class="plain" type="button" data-copy="claude">Copy command with my key</button></details>
+<details><summary>VS Code</summary><p>Save as <code>.vscode/mcp.json</code>. VS Code asks for the agent key when it connects.</p><pre id="vscode"></pre><button class="plain" type="button" data-copy="vscode">Copy file</button></details>
+<details><summary>Another agent that supports MCP</summary><p>Choose a remote HTTP server, then enter this address and header:</p><pre id="other"></pre><button class="plain" type="button" data-copy="other">Copy both with my key</button></details>
+</section>
+<section class="panel">
+<h2>4. Try it</h2>
+<p>Ask your agent:</p>
+<pre id="prompt">Use Cyraduct to ask for my approval to pay a made-up invoice of $10 to Example Ltd. Wait for my answer, then tell me if you may go ahead.</pre>
+<button class="plain" type="button" data-copy="prompt">Copy</button>
+<p>Then open the <a id="approve" href="/approve" target="_blank" rel="noopener">approval page</a> and decide.</p>
+</section>
+</div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const copies = {};
+let unsaved = false;
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  const button = $("form").querySelector("button");
+  button.disabled = true;
+  $("message").textContent = "";
+  try {
+    const response = await fetch("/v1/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ organisation: $("organisation").value, name: $("name").value, email: $("email").value, test_data_only: $("test").checked }),
+    }).catch(() => { throw new Error("Cyraduct could not be reached. Check your connection."); });
+    const answer = await response.json().catch(() => ({}));
+    if (response.status === 429) throw new Error("Too many trials from your network. Try again in an hour.");
+    if (!response.ok) throw new Error(typeof answer.detail === "string" ? answer.detail : "Please check what you typed.");
+    show(answer);
+  } catch (error) {
+    $("message").textContent = error.message;
+    button.disabled = false;
+  }
+};
+
+function show({ agent_key: agent, approver_key: approver, plugin_address: address }) {
+  const claude = (key) => `claude mcp add --transport http cyraduct ${address} --header "Authorization: Bearer ${key}"`;
+  const other = (key) => `${address}\nAuthorization: Bearer ${key}`;
+  const vscode = JSON.stringify({
+    inputs: [{ type: "promptString", id: "cyraduct-key", description: "Cyraduct agent key", password: true }],
+    servers: { cyraduct: { type: "http", url: address, headers: { Authorization: "Bearer ${input:cyraduct-key}" } } },
+  }, null, 2);
+  Object.assign(copies, { approver, agent, claude: claude(agent), other: other(agent), vscode, prompt: $("prompt").textContent });
+  // The page shows where the key goes, and copies it without showing it.
+  $("claude").textContent = claude("YOUR_AGENT_KEY");
+  $("other").textContent = other("YOUR_AGENT_KEY");
+  $("vscode").textContent = vscode;
+  $("before").hidden = true;
+  $("after").hidden = false;
+  scrollTo(0, 0);
+  $("ready").focus();
+  unsaved = true;
+}
+for (const button of document.querySelectorAll("[data-copy]")) {
+  const label = button.textContent;
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(copies[button.dataset.copy]);
+      button.textContent = "Copied";
+    } catch {
+      button.textContent = "Your browser did not allow copying";
+    }
+    setTimeout(() => { button.textContent = label; }, 2500);
+  };
+}
+addEventListener("beforeunload", (event) => { if (unsaved) event.preventDefault(); });
+</script>
+</body>
+</html>

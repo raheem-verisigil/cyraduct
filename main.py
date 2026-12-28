@@ -11,16 +11,15 @@ Run locally:
 
 Deploy: see README.md for Railway instructions.
 """
-import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.routers import advisory, attested, broker, conformance, admin, evidence, indepora, receipts as receipts_router, runtime, partners, analytics, approvals
+from app.routers import advisory, attested, broker, conformance, admin, evidence, indepora, receipts as receipts_router, runtime, partners, analytics, approvals, mcp, signup
 from app.storage import init_db
-from app import crypto, config
+from app import __version__, crypto, config
 from app.rate_limit import limiter
 from app.request_limits import RequestSizeLimitMiddleware
 
@@ -33,7 +32,7 @@ app = FastAPI(
         "See /v1/conformance/fixtures for published test vectors, "
         "including cases the protocol must refuse."
     ),
-    version="0.4.0",
+    version=__version__,
 )
 
 app.state.limiter = limiter
@@ -43,7 +42,7 @@ app.add_middleware(RequestSizeLimitMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in os.getenv("CYRADUCT_ALLOWED_ORIGINS", "https://cyraduct.com").split(",") if origin.strip()],
+    allow_origins=config.ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -60,6 +59,8 @@ app.include_router(runtime.router)
 app.include_router(partners.router)
 app.include_router(analytics.router)
 app.include_router(approvals.router)
+app.include_router(mcp.router)
+app.include_router(signup.router)
 
 # Initialize storage at import time so it's ready even under test clients
 # that don't trigger startup events (and again on startup for safety).
@@ -76,7 +77,7 @@ def on_startup():
 def root():
     return {
         "service": "cyraduct",
-        "version": "0.4.0",
+        "version": __version__,
         "tiers": ["advisory", "attested", "broker", "runtime"],
         "docs": "/docs",
         "public_key": "/v1/public-key",

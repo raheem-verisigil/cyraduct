@@ -11,7 +11,7 @@ from typing import Optional
 from ..models import ActionRequest, VerifyResult, new_id
 from .. import config, policy_engine, receipts, storage, auth
 from ..rate_limit import limiter
-from ..tenancy import audit_tag, current_tenant
+from ..tenancy import audit_tag, current_tenant, require_quota
 
 router = APIRouter(prefix="/v1/attested", tags=["attested"])
 
@@ -26,7 +26,12 @@ def evaluate(
 ):
     if not tenant:
         auth.require_receipt_issuer(x_cyraduct_attested_key, req.agent_id)
+    return authorize(req, tenant)
 
+
+def authorize(req: ActionRequest, tenant: Optional[str]) -> dict:
+    """Evaluate an action for a caller who has already been identified."""
+    require_quota(tenant)
     kill = storage.get_kill_switch()
     if kill["active"]:
         storage.append_audit("attested_blocked_kill_switch", {"agent_id": req.agent_id, "reason": kill["reason"]})
