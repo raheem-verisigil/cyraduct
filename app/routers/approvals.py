@@ -8,18 +8,15 @@ and that receipt names the person inside its signature.
 
 The agent's API key can ask and look up the answer. It can never approve.
 """
-import base64
-import hashlib
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import policy_engine, receipts, storage
+from .. import pages, policy_engine, receipts, storage
 from ..models import ActionRequest, ApprovalInfo
 from ..rate_limit import limiter
 from ..tenancy import current_tenant
@@ -141,25 +138,9 @@ def _open_request(approval_id: str, tenant: str):
     return row, asked
 
 
-_PAGE = (Path(__file__).resolve().parent.parent / "approve.html").read_text(encoding="utf-8")
-
-
-def _csp_hash(tag: str) -> str:
-    code = _PAGE.split(f"<{tag}>", 1)[1].split(f"</{tag}>", 1)[0]
-    return "'sha256-" + base64.b64encode(hashlib.sha256(code.encode()).digest()).decode() + "'"
-
-
-_PAGE_HEADERS = {
-    "Content-Security-Policy": (
-        f"default-src 'none'; connect-src 'self'; script-src {_csp_hash('script')}; style-src {_csp_hash('style')}; "
-        "form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
-    ),
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Content-Type-Options": "nosniff",
-}
+_PAGE = pages.load("approve.html")
 
 
 @router.get("/approve", response_class=HTMLResponse, include_in_schema=False)
 def approval_page():
-    return HTMLResponse(_PAGE, headers=_PAGE_HEADERS)
+    return _PAGE

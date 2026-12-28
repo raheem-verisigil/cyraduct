@@ -52,3 +52,8 @@ should land" rules (small, additive, isolated, reviewed line by line).
 The owner decided to concentrate on Cyraduct and to move the human approval
 step of a separate prototype into it. It adds to the receipt issuer and changes
 no existing receipt. See `docs/HUMAN_APPROVAL.md`.
+
+## Decision: one self-service product, the approval plugin (2026-12-28)
+
+The owner asked for a live product that people can start alone. `/mcp` and
+`/start` add to the approval step and can be removed without touching it.

@@ -3,7 +3,7 @@
   "info": {
     "title": "Cyraduct",
     "description": "Open, vendor-neutral reliance and consequence-boundary protocol. Receipts are Ed25519-signed and independently verifiable via /v1/public-key \u2014 no trust in this server required to verify one. See /v1/conformance/fixtures for published test vectors, including cases the protocol must refuse.",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
     "/v1/advisory/evaluate": {
@@ -1888,6 +1888,46 @@
         }
       }
     },
+    "/v1/signup": {
+      "post": {
+        "tags": [
+          "free trial"
+        ],
+        "summary": "Sign Up",
+        "description": "Start a free trial. Both keys are returned exactly once.",
+        "operationId": "sign_up_v1_signup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "summary": "Root",
@@ -1907,7 +1947,7 @@
     "/healthz": {
       "get": {
         "summary": "Healthz",
-        "operationId": "healthz_healthz_get",
+        "operationId": "healthz_healthz_head",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1921,7 +1961,7 @@
       },
       "head": {
         "summary": "Healthz",
-        "operationId": "healthz_healthz_get",
+        "operationId": "healthz_healthz_head",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3220,6 +3260,41 @@
           "value"
         ],
         "title": "SignatureInfo"
+      },
+      "SignupRequest": {
+        "properties": {
+          "organisation": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Organisation"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Name",
+            "description": "The person who will approve actions"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "test_data_only": {
+            "type": "boolean",
+            "title": "Test Data Only",
+            "description": "The trial is for made-up data only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organisation",
+          "name",
+          "email",
+          "test_data_only"
+        ],
+        "title": "SignupRequest"
       },
       "TenantCreateRequest": {
         "properties": {
