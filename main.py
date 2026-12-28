@@ -33,7 +33,7 @@ app = FastAPI(
         "See /v1/conformance/fixtures for published test vectors, "
         "including cases the protocol must refuse."
     ),
-    version="0.2.1",
+    version="0.2.2",
 )
 
 app.state.limiter = limiter
@@ -75,7 +75,7 @@ def on_startup():
 def root():
     return {
         "service": "cyraduct",
-        "version": "0.2.1",
+        "version": "0.2.2",
         "tiers": ["advisory", "attested", "broker", "runtime"],
         "docs": "/docs",
         "public_key": "/v1/public-key",

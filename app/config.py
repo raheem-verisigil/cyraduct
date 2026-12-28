@@ -40,6 +40,17 @@ ADMIN_API_KEY = os.environ.get("CYRADUCT_ADMIN_KEY", "dev-insecure-admin-key")
 RUNTIME_API_KEY = os.environ.get("CYRADUCT_RUNTIME_API_KEY", "")
 BROKER_API_KEY = os.environ.get("CYRADUCT_BROKER_API_KEY", "")
 
+# Needed to get a signed receipt from /v1/attested/evaluate. Only the public
+# demonstration agent and the test namespace work without it, so a stranger
+# cannot get a genuine receipt in a real agent's name.
+ATTESTED_API_KEY = os.environ.get("CYRADUCT_ATTESTED_API_KEY", "")
+PUBLIC_DEMO_AGENT = "cyraduct-public-demo"
+
+# The header that holds the visitor's address. Railway's edge sets X-Real-IP.
+# Elsewhere a caller could invent it, so it must be named on purpose.
+_ON_RAILWAY = bool(os.environ.get("RAILWAY_ENVIRONMENT_ID"))
+CLIENT_IP_HEADER = os.environ.get("CYRADUCT_CLIENT_IP_HEADER", "x-real-ip" if _ON_RAILWAY else "")
+
 # Scoped test key: grants LIMITED admin-like capabilities, restricted to
 # receipts/agents in the test namespace only (see TEST_AGENT_PREFIX below).
 TEST_ADMIN_KEY = os.environ.get("CYRADUCT_TEST_ADMIN_KEY", "")

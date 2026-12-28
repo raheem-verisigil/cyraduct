@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 
 import httpx
 from cryptography.fernet import Fernet
-from sqlalchemy import MetaData, select
+from sqlalchemy import MetaData, select, text
 
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
@@ -192,6 +192,15 @@ def restore_from_dump(dump: dict, confirm: bool):
                 conn.execute(table.insert(), rows)
 
             print(f"Restored {name}: {len(rows)} rows")
+
+        if "audit_log" in backup_tables and conn.dialect.name == "postgresql":
+            # Restored rows keep their numbers, but PostgreSQL does not notice
+            # them. Without this, the next audit entry reuses number 1 and fails,
+            # and no receipt can be issued.
+            conn.execute(text(
+                "SELECT setval(pg_get_serial_sequence('audit_log', 'seq'), "
+                "(SELECT coalesce(max(seq), 0) + 1 FROM audit_log), false)"
+            ))
 
 
 def main():
