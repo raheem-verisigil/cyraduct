@@ -3,12 +3,13 @@
 import httpx
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from .. import auth, config, receipts, storage, url_safety
 from ..runtime import RuntimeActionRequest
 from ..indepora import IndeporaVerificationError, verify_and_bind
 from ..rate_limit import limiter
+from ..tenancy import audit_tag, current_tenant
 
 router = APIRouter(prefix="/v1/broker", tags=["broker"])
 
@@ -21,10 +22,12 @@ async def execute(
     receipt_id: str,
     execution_webhook: str,
     x_cyraduct_broker_key: Optional[str] = Header(None),
+    tenant: Optional[str] = Depends(current_tenant),
 ):
-    # Require a dedicated credential before database reads, audit writes,
+    # Require a customer key or the dedicated credential before audit writes
     # or outbound network activity.
-    auth.require_service_key(x_cyraduct_broker_key, config.BROKER_API_KEY, "CYRADUCT_BROKER_API_KEY")
+    if not tenant:
+        auth.require_service_key(x_cyraduct_broker_key, config.BROKER_API_KEY, "CYRADUCT_BROKER_API_KEY")
 
     kill = storage.get_kill_switch()
     if kill["active"]:
@@ -32,8 +35,10 @@ async def execute(
         raise HTTPException(status_code=503, detail=f"Cyraduct kill switch is active: {kill['reason']}")
 
     receipt = storage.get_receipt(receipt_id)
-    if not receipt:
-        storage.append_audit("broker_blocked_receipt_not_found", {"agent_id": req.agent_id, "receipt_id": receipt_id})
+    # Only the customer a receipt was issued to may execute it. For anyone else
+    # the answer is the same as for a receipt that does not exist.
+    if not receipt or storage.get_receipt_tenant(receipt_id) != tenant:
+        storage.append_audit("broker_blocked_receipt_not_found", {"agent_id": req.agent_id, "receipt_id": receipt_id, **audit_tag(tenant)})
         return {"executed": False, "reason": "receipt_not_found", "receipt_id": receipt_id}
     if receipt.revoked:
         storage.append_audit("broker_blocked_receipt_revoked", {"agent_id": req.agent_id, "receipt_id": receipt_id})
@@ -106,6 +111,7 @@ async def execute(
         "action_id": receipt.action_id, "agent_id": req.agent_id,
         "receipt_id": receipt.receipt_id, "executed": executed,
         "authorization_type": receipt.authorization_type,
+        **audit_tag(tenant),
     })
     return {
         "action_id": receipt.action_id,
