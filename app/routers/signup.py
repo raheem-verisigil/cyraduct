@@ -54,7 +54,8 @@ def sign_up(request: Request, body: SignupRequest, background: BackgroundTasks):
     storage.append_audit("trial_started", {"tenant_id": tenant["tenant_id"], "approver_id": approver["approver_id"]})
     background.add_task(
         send_to_owner, "New Cyraduct free trial",
-        f"Organisation: {body.organisation}\nName: {body.name}\nEmail (not verified): {body.email}\nCustomer: {tenant['tenant_id']}",
+        f"Organisation: {body.organisation}\nName: {body.name}\nEmail (not verified): {body.email}\nCustomer: {tenant['tenant_id']}\n\nPress Reply to write to this person.",
+        body.email,
     )
     return {
         "tenant_id": tenant["tenant_id"],

@@ -14,20 +14,26 @@ NOTIFICATION_TO = os.getenv("PARTNER_NOTIFICATION_TO", "hello@cyraduct.com")
 RESEND_URL = "https://api.resend.com/emails"
 
 
-def send_to_owner(subject: str, text: str) -> tuple[bool, str | None]:
-    """Email the people who run Cyraduct. A failure is reported, never raised."""
+def send_to_owner(subject: str, text: str, reply_to: str | None = None) -> tuple[bool, str | None]:
+    """Email the people who run Cyraduct. A failure is reported, never raised.
+
+    `reply_to` is the visitor's own address, so that pressing Reply answers the
+    visitor and not this mailbox.
+    """
     api_key = os.getenv("RESEND_API_KEY")
     sender = os.getenv("PARTNER_NOTIFICATION_FROM")
     if not api_key or not sender:
         logger.warning("Notification not sent: Resend credentials are not configured")
         return False, "notification_provider_not_configured"
+    message = {"from": sender, "to": [NOTIFICATION_TO], "subject": subject, "text": text}
+    if reply_to:
+        message["reply_to"] = reply_to
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     try:
-        response = httpx.post(
-            RESEND_URL,
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={"from": sender, "to": [NOTIFICATION_TO], "subject": subject, "text": text},
-            timeout=10.0,
-        )
+        response = httpx.post(RESEND_URL, headers=headers, json=message, timeout=10.0)
+        if response.status_code in (400, 422) and message.pop("reply_to", None):
+            # A visitor can type an address that the provider refuses. The alert matters more.
+            response = httpx.post(RESEND_URL, headers=headers, json=message, timeout=10.0)
         response.raise_for_status()
         return True, None
     except httpx.HTTPError as exc:
@@ -39,6 +45,8 @@ def notify_partner_submission(submission: dict[str, Any]) -> tuple[bool, str | N
     subject = f"New Cyraduct partner request — {submission['partner_type']}"
     text = "\n".join([
         "A new Cyraduct website partner request was submitted.",
+        "Press Reply to answer this person. Check the address first: anyone can fill in the form.",
+        "",
         f"Name: {submission['name']}",
         f"Company: {submission['company']}",
         f"Email: {submission['email']}",
@@ -50,4 +58,4 @@ def notify_partner_submission(submission: dict[str, Any]) -> tuple[bool, str | N
         "Message:",
         submission["message"],
     ])
-    return send_to_owner(subject, text)
+    return send_to_owner(subject, text, submission["email"])

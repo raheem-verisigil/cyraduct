@@ -558,7 +558,10 @@ def get_approver_by_key(approver_key: str) -> Optional[dict]:
     """The approver, unless the person or the customer has been removed."""
     with _lock, _engine.begin() as conn:
         row = conn.execute(
-            select(approvers_table.c.approver_id, approvers_table.c.tenant_id, approvers_table.c.name)
+            select(
+                approvers_table.c.approver_id, approvers_table.c.tenant_id, approvers_table.c.name,
+                tenants_table.c.name.label("organisation"),
+            )
             .join(tenants_table, tenants_table.c.tenant_id == approvers_table.c.tenant_id)
             .where(
                 approvers_table.c.key_hash == _hash_api_key(approver_key),

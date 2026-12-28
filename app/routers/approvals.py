@@ -53,7 +53,7 @@ def pending(request: Request, approver: dict = Depends(current_approver)):
             "action": json.loads(row["request"]),
             "action_hash": receipt.action_hash,
         })
-    return {"approver": approver["name"], "pending": items}
+    return {"approver": approver["name"], "organisation": approver["organisation"], "pending": items}
 
 
 @router.get("/v1/approvals/{approval_id}")

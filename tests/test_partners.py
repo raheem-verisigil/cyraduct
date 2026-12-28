@@ -65,6 +65,8 @@ def test_partner_submission_rejects_invalid_email():
 
 def test_partner_submission_notifies_and_is_visible_to_admin(monkeypatch):
     class Response:
+        status_code = 200
+
         def raise_for_status(self):
             return None
 
@@ -84,6 +86,7 @@ def test_partner_submission_notifies_and_is_visible_to_admin(monkeypatch):
     response = client.post("/api/partners", json=payload)
     assert response.status_code == 200
     assert calls and calls[0]["json"]["to"] == ["hello@cyraduct.com"]
+    assert calls[0]["json"]["reply_to"] == payload["email"]
 
     rows = client.get("/api/partners", headers={"X-Cyraduct-Admin-Key": "dev-insecure-admin-key"})
     assert rows.status_code == 200
