@@ -201,3 +201,29 @@ async def test_invalid_receipt_claims_never_reach_executor(
     with pytest.raises(CyraductError, match=expected_error):
         await graph.ainvoke({"action_text": "Adversarial receipt must not execute"})
     assert executed == []
+
+
+@pytest.mark.asyncio
+async def test_customer_key_authorizes_without_the_shared_runtime_key(app_transport, monkeypatch):
+    monkeypatch.setattr(storage, "get_tenant_id_by_key", lambda key: "tnt_demo" if key == "customer-key" else None)
+    executed = []
+
+    async def execute_action(payload):
+        executed.append(payload)
+        return {"ticket": "DEMO-002"}
+
+    async def run(key):
+        guarded = create_cyraduct_guarded_tool(
+            base_url="http://localhost",
+            api_key=key,
+            agent_id="customer-agent",
+            execute_action=execute_action,
+            client=CyraductRuntimeClient("http://localhost", key, customer_key=True, transport=app_transport),
+        )
+        result = await build_demo_graph(guarded).ainvoke({"action_text": "Create a harmless test ticket"})
+        return json.loads(result["tool_result"])
+
+    assert (await run("customer-key"))["executed"] is True
+    with pytest.raises(CyraductError):
+        await run("wrong-key")
+    assert len(executed) == 1

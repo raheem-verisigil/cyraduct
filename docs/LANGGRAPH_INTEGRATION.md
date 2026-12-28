@@ -64,6 +64,7 @@ async def safe_demo_executor(payload: dict) -> dict:
 guarded_tool = create_cyraduct_guarded_tool(
     base_url="https://api.cyraduct.com",
     api_key="load-from-your-secret-manager",
+    customer_key=True,  # a key made for one customer. Leave out for the operator's own runtime key
     agent_id="my-langgraph-agent",
     execute_action=safe_demo_executor,
     # Pin these from a separately trusted channel; do not fetch-and-trust
