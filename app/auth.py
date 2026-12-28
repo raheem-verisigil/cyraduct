@@ -44,6 +44,13 @@ def require_service_key(provided_key: Optional[str], configured_key: str, settin
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
+def require_receipt_issuer(provided_key: Optional[str], agent_id: str) -> None:
+    """Who may get a signed receipt. Sinks must refuse demo and test agents for real actions."""
+    if agent_id == config.PUBLIC_DEMO_AGENT or is_test_namespace(agent_id):
+        return
+    require_service_key(provided_key, config.ATTESTED_API_KEY, "CYRADUCT_ATTESTED_API_KEY")
+
+
 def require_full_admin(provided_key: Optional[str]):
     """Require the full admin key; a scoped test key is never sufficient."""
     result = check_admin_or_test_key(provided_key)

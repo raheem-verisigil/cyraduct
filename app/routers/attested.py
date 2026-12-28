@@ -17,7 +17,13 @@ router = APIRouter(prefix="/v1/attested", tags=["attested"])
 
 @router.post("/evaluate")
 @limiter.limit("60/minute")
-def evaluate(request: Request, req: ActionRequest):
+def evaluate(
+    request: Request,
+    req: ActionRequest,
+    x_cyraduct_attested_key: Optional[str] = Header(None),
+):
+    auth.require_receipt_issuer(x_cyraduct_attested_key, req.agent_id)
+
     kill = storage.get_kill_switch()
     if kill["active"]:
         storage.append_audit("attested_blocked_kill_switch", {"agent_id": req.agent_id, "reason": kill["reason"]})

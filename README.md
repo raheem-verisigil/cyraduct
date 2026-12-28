@@ -288,6 +288,15 @@ python verify_receipt.py receipt.json public_key.txt
 This runs with zero network calls to Cyraduct after the two curls above — the point is that
 verification does not require trusting or even reaching the server.
 
+## Who can get a receipt
+
+In production, `/v1/attested/evaluate` needs the `X-Cyraduct-Attested-Key` header, set on the server as
+`CYRADUCT_ATTESTED_API_KEY`. Without that setting it refuses with 503. Two kinds of agent work without a key, for
+demonstrations: `cyraduct-public-demo`, and names that start with `test-`. **Sinks must refuse those agents for real
+actions**, because anyone can get a receipt in their name.
+
+All holders of the key share it, so it does not separate one customer from another.
+
 ## Try it
 
 ```bash

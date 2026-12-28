@@ -32,6 +32,7 @@ The adapter must compute facts from trusted systems. Do not let an LLM, email bo
 ```bash
 curl -X POST https://api.cyraduct.com/v1/attested/evaluate \\
   -H 'Content-Type: application/json' \\
+  -H "X-Cyraduct-Attested-Key: $CYRADUCT_ATTESTED_API_KEY" \\
   -d '{
     "agent_id": "ap-agent-acme",
     "principal": "org:acme:finance",

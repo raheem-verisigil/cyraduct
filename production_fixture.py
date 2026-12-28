@@ -44,7 +44,7 @@ class Fixture:
         print(f"  [{status}] {name}" + (f" — {detail}" if detail and not passed else ""))
 
     def _agent_id(self, label: str) -> str:
-        return f"prodfix-{label}-{uuid.uuid4().hex[:8]}"
+        return f"test-prodfix-{label}-{uuid.uuid4().hex[:8]}"
 
     def _post(self, path: str, **kwargs):
         return self.client.post(f"{self.base_url}{path}", **kwargs)
