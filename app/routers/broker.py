@@ -14,6 +14,15 @@ from ..tenancy import audit_tag, current_tenant
 router = APIRouter(prefix="/v1/broker", tags=["broker"])
 
 
+def _is_public_demo_receipt(receipt_id: str) -> bool:
+    receipt = storage.get_receipt(receipt_id)
+    return bool(
+        receipt
+        and receipt.agent.agent_id == config.PUBLIC_DEMO_AGENT
+        and storage.get_receipt_tenant(receipt_id) is None
+    )
+
+
 @router.post("/execute")
 @limiter.limit("20/minute")
 async def execute(
@@ -24,9 +33,11 @@ async def execute(
     x_cyraduct_broker_key: Optional[str] = Header(None),
     tenant: Optional[str] = Depends(current_tenant),
 ):
-    # Require a customer key or the dedicated credential before audit writes
-    # or outbound network activity.
-    if not tenant:
+    # Without any key, a visitor may only see the broker refuse a receipt from
+    # the public demonstration. That path stops before the outbound request.
+    # Everyone else needs a customer key or the dedicated credential.
+    public_demo = not tenant and not x_cyraduct_broker_key and _is_public_demo_receipt(receipt_id)
+    if not tenant and not public_demo:
         auth.require_service_key(x_cyraduct_broker_key, config.BROKER_API_KEY, "CYRADUCT_BROKER_API_KEY")
 
     kill = storage.get_kill_switch()
@@ -78,6 +89,10 @@ async def execute(
     if receipt.decision == "conditional":
         storage.append_audit("broker_blocked_conditional_requires_human", {"agent_id": req.agent_id, "receipt_id": receipt_id})
         return {"executed": False, "reason": "conditional_receipt_requires_human_approval", "receipt": receipt.model_dump()}
+
+    if public_demo:
+        storage.append_audit("broker_blocked_public_demo", {"agent_id": req.agent_id, "receipt_id": receipt_id})
+        return {"executed": False, "reason": "public_demo_never_executes", "receipt": receipt.model_dump()}
 
     is_safe, webhook_reason = url_safety.validate_webhook_url(execution_webhook)
     if not is_safe:

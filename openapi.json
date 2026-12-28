@@ -3,7 +3,7 @@
   "info": {
     "title": "Cyraduct",
     "description": "Open, vendor-neutral reliance and consequence-boundary protocol. Receipts are Ed25519-signed and independently verifiable via /v1/public-key \u2014 no trust in this server required to verify one. See /v1/conformance/fixtures for published test vectors, including cases the protocol must refuse.",
-    "version": "0.3.0"
+    "version": "0.3.1"
   },
   "paths": {
     "/v1/advisory/evaluate": {

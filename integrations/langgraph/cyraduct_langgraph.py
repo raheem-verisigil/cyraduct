@@ -94,6 +94,7 @@ class CyraductRuntimeClient:
         base_url: str,
         api_key: str | None = None,
         *,
+        customer_key: bool = False,
         trusted_key_id: str | None = None,
         trusted_public_key_b64: str | None = None,
         timeout: float = 5.0,
@@ -101,6 +102,8 @@ class CyraductRuntimeClient:
     ) -> None:
         self.base_url = _validate_base_url(base_url)
         self.api_key = api_key
+        # True for a key given to one customer, False for the operator's shared runtime key.
+        self.customer_key = customer_key
         self.timeout = timeout
         self.transport = transport
         parsed = urlparse(self.base_url)
@@ -120,7 +123,7 @@ class CyraductRuntimeClient:
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json"}
         if self.api_key:
-            headers["X-Cyraduct-Runtime-Key"] = self.api_key
+            headers["X-Cyraduct-Api-Key" if self.customer_key else "X-Cyraduct-Runtime-Key"] = self.api_key
         return headers
 
     async def evaluate(self, action: dict[str, Any]) -> dict[str, Any]:
@@ -266,6 +269,7 @@ def create_cyraduct_guarded_tool(
     policy_pack: str = "generic",
     trusted_key_id: str | None = None,
     trusted_public_key_b64: str | None = None,
+    customer_key: bool = False,
     client: CyraductRuntimeClient | None = None,
 ):
     """Create a LangChain tool whose executor is unreachable until Cyraduct allows.
@@ -277,6 +281,7 @@ def create_cyraduct_guarded_tool(
     runtime_client = client or CyraductRuntimeClient(
         base_url,
         api_key,
+        customer_key=customer_key,
         trusted_key_id=trusted_key_id,
         trusted_public_key_b64=trusted_public_key_b64,
     )
