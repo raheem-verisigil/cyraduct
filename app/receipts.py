@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 from .config import CONSEQUENCE_CLASS_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS
 from .models import (
-    ActionRequest, Receipt, AgentInfo, ActionInfo, PolicyInfo,
+    ActionRequest, ApprovalInfo, Receipt, AgentInfo, ActionInfo, PolicyInfo,
     EvidenceInfo, SignatureInfo, new_id,
 )
 from .runtime import RuntimeActionRequest, RuntimeDecision
@@ -203,7 +203,8 @@ def verify_action_binding(receipt: Receipt, req: ActionRequest) -> bool:
 def issue_receipt(req: ActionRequest, action_id: str, decision: str,
                    policy_pack: str, policy_pack_version: str,
                    matched_rules: list, reasons: list,
-                   prev_receipt_hash: str = None) -> Receipt:
+                   prev_receipt_hash: str = None,
+                   approval: ApprovalInfo = None) -> Receipt:
     if decision not in ("allow", "conditional"):
         raise ValueError("Receipts are only issued for allow/conditional decisions")
 
@@ -241,6 +242,7 @@ def issue_receipt(req: ActionRequest, action_id: str, decision: str,
         prev_receipt_hash=prev_receipt_hash,
         signature=SignatureInfo(key_id=crypto.key_id(), value=""),
         revoked=False,
+        approval=approval,
     )
     receipt.signature.value = crypto.sign(_signature_message(receipt))
     return receipt

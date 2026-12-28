@@ -1,5 +1,5 @@
 from typing import Optional, Literal, Dict, Any, List
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_serializer, model_validator
 import uuid
 
 from .indepora import EvidenceAssuranceBinding
@@ -187,6 +187,15 @@ class SignatureInfo(BaseModel):
     value: str
 
 
+class ApprovalInfo(BaseModel):
+    """The named person who approved the action. Covered by the receipt's signature."""
+    approver_id: str
+    approver_name: str
+    approved_at: str
+    requested_receipt_id: str  # the conditional receipt that asked for a person
+    reason: Optional[str] = None
+
+
 class Receipt(BaseModel):
     """
     Independently verifiable action receipt.
@@ -214,6 +223,16 @@ class Receipt(BaseModel):
     consumed_at: Optional[str] = None  # set on first successful broker execution; see app/routers/broker.py
     authorization_type: Literal["policy", "runtime"] = "policy"
     runtime_decision: Optional[Literal["allow"]] = None
+    approval: Optional[ApprovalInfo] = None
+
+    @model_serializer(mode="wrap")
+    def _leave_out_empty_approval(self, handler):
+        # The signature covers every field. Receipts signed before approvals
+        # existed do not have this one, so it must not appear on them as null.
+        data = handler(self)
+        if data.get("approval") is None:
+            data.pop("approval", None)
+        return data
 
 
 class VerifyResult(BaseModel):

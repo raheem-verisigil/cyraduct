@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approve actions | Cyraduct</title>
+<style>
+:root { color-scheme: dark; --bg: #07111f; --panel: #0d1b2d; --line: #24384f; --text: #eaf2f8; --muted: #a3b5c6; --go: #67e8f9; --stop: #fca5a5; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
+main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 40px 0 72px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 28px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; }
+h2 { font-size: 20px; line-height: 1.3; margin: 0 0 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 14px; }
+.muted { color: var(--muted); font-size: 14px; }
+section, form { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; margin-bottom: 18px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+input { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid #4b647e; border-radius: 8px; padding: 11px 12px; margin-bottom: 14px; }
+button { font: inherit; font-weight: 600; border-radius: 8px; padding: 10px 18px; min-height: 44px; border: 1px solid transparent; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+.go { background: var(--go); color: #06202a; }
+.stop { background: transparent; color: var(--stop); border-color: var(--stop); }
+.plain { background: transparent; color: var(--text); border-color: #4b647e; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+.why { border-left: 3px solid var(--go); padding-left: 12px; margin: 14px 0; }
+dl { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; margin: 16px 0; border-top: 1px solid var(--line); }
+dt, dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+dt { color: var(--muted); padding-right: 12px; }
+#message { min-height: 1.5em; margin-bottom: 14px; }
+#message.bad { color: var(--stop); }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Approve actions</h1><button id="leave" class="plain" type="button" hidden>Sign out</button></header>
+<div id="message" role="status"></div>
+<form id="enter">
+<label for="key">Your approver key</label>
+<input id="key" type="password" autocomplete="off" spellcheck="false" required>
+<p class="muted">The key is personal and is not saved in this browser. Never share it, and never give it to an AI agent.</p>
+<button class="go">Show waiting actions</button>
+</form>
+<div id="list"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let key = "";
+
+function make(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function say(text, bad) {
+  $("message").textContent = text;
+  $("message").className = bad ? "bad" : "";
+}
+async function call(address, body) {
+  let response;
+  try {
+    response = await fetch(address, {
+      method: body ? "POST" : "GET",
+      headers: { "X-Cyraduct-Approver-Key": key, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Cyraduct could not be reached. Check your connection.");
+  }
+  const answer = await response.json().catch(() => ({}));
+  if (response.ok) return answer;
+  if (response.status === 401) throw new Error("That key is not valid.");
+  if (response.status === 429) throw new Error("Too many attempts. Wait a minute.");
+  throw new Error(typeof answer.detail === "string" ? answer.detail : "The request failed.");
+}
+const words = (name) => { const s = String(name).replaceAll("_", " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+const show = (value) => value === true ? "Yes" : value === false ? "No" : typeof value === "object" ? JSON.stringify(value) : String(value);
+
+function card(item) {
+  const a = item.action;
+  const box = make("section");
+  box.append(make("h2", words(a.action_type)));
+  box.append(make("p", `Asked by ${a.agent_id}. Waits until ${new Date(item.expires_at).toLocaleString()}.`, "muted"));
+  for (const reason of item.why_a_person_is_needed) box.append(make("p", reason, "why"));
+  const facts = make("dl");
+  // Everything the approval covers is shown, except empty fields.
+  const other = Object.entries(a).filter(([name]) => !["agent_id", "action_type", "payload", "protocol_version"].includes(name));
+  for (const [name, value] of [...Object.entries(a.payload), ...other]) {
+    if (value === null || (Array.isArray(value) && !value.length)) continue;
+    facts.append(make("dt", words(name)), make("dd", show(value)));
+  }
+  box.append(facts);
+  const label = make("label", "Reason (optional)");
+  const reason = make("input");
+  reason.id = `reason-${item.approval_id}`;
+  reason.maxLength = 500;
+  label.htmlFor = reason.id;
+  const buttons = make("div", undefined, "row");
+  const yes = make("button", "Approve", "go");
+  const no = make("button", "Refuse", "stop");
+  async function decide(what) {
+    if (what === "approve" && !yes.dataset.sure) {
+      yes.dataset.sure = "1";
+      yes.textContent = "Yes, approve this action";
+      return;
+    }
+    yes.disabled = no.disabled = true;
+    try {
+      await call(`/v1/approvals/${encodeURIComponent(item.approval_id)}/${what}`, { reason: reason.value.trim() || null });
+      await load(what === "approve" ? "Approved. The agent can now carry out this action." : "Refused. The agent cannot carry out this action.");
+    } catch (error) {
+      say(error.message, true);
+      yes.disabled = no.disabled = false;
+    }
+  }
+  yes.onclick = () => decide("approve");
+  no.onclick = () => decide("refuse");
+  buttons.append(yes, no);
+  box.append(label, reason, buttons);
+  return box;
+}
+async function load(done) {
+  const answer = await call("/v1/approvals/pending");
+  $("enter").hidden = true;
+  $("leave").hidden = false;
+  $("list").replaceChildren(...answer.pending.map(card));
+  if (!answer.pending.length) $("list").append(make("p", "Nothing is waiting for you."));
+  const again = make("button", "Check again", "plain");
+  again.onclick = () => load().catch((error) => say(error.message, true));
+  $("list").append(again);
+  say(done ?? `Signed in as ${answer.approver}.`);
+}
+$("enter").onsubmit = (event) => {
+  event.preventDefault();
+  key = $("key").value.trim();
+  $("key").value = "";
+  load().catch((error) => say(error.message, true));
+};
+$("leave").onclick = () => {
+  key = "";
+  $("list").replaceChildren();
+  $("enter").hidden = false;
+  $("leave").hidden = true;
+  say("Signed out.");
+};
+</script>
+</body>
+</html>
