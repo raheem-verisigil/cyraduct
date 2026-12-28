@@ -9,7 +9,7 @@ deployments (see positioning language).
 from fastapi import APIRouter, Depends, HTTPException, Header, Request
 from typing import Optional
 from ..models import ActionRequest, VerifyResult, new_id
-from .. import policy_engine, receipts, storage, auth
+from .. import config, policy_engine, receipts, storage, auth
 from ..rate_limit import limiter
 from ..tenancy import audit_tag, current_tenant
 
@@ -45,6 +45,13 @@ def evaluate(
         )
         storage.save_receipt(receipt, tenant_id=tenant)
         result["receipt"] = receipt.model_dump()
+
+        if tenant and decision.decision == "conditional":
+            # Assurance facts are derived again from the signed record when a person approves.
+            result["approval"] = storage.create_approval_request(
+                receipt.receipt_id, tenant, req.model_dump_json(exclude={"evidence_assurance"}),
+                config.APPROVAL_WINDOW_SECONDS,
+            )
 
     storage.append_audit("attested_evaluate", {
         "action_id": action_id,

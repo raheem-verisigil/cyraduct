@@ -14,7 +14,7 @@ external/automated test harness, however well-intentioned.
 """
 import json
 from fastapi import APIRouter, HTTPException, Header, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from .. import storage, auth, config, crypto
 from ..rate_limit import client_address
@@ -109,6 +109,39 @@ def revoke_tenant(tenant_id: str, x_cyraduct_admin_key: Optional[str] = Header(N
         raise HTTPException(status_code=404, detail="Tenant not found")
     storage.append_audit("tenant_revoked", {"tenant_id": tenant_id})
     return {"tenant_id": tenant_id, "revoked": True}
+
+
+class ApproverCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+
+
+@router.post("/tenants/{tenant_id}/approvers")
+def create_approver(tenant_id: str, body: ApproverCreateRequest, x_cyraduct_admin_key: Optional[str] = Header(None)):
+    """Add a person who may approve this customer's actions. Full admin only:
+    the customer's own API key is held by the agent, and an agent must not be
+    able to appoint its own approver. The key is returned exactly once."""
+    auth.require_full_admin(x_cyraduct_admin_key)
+    approver = storage.create_approver(tenant_id, body.name.strip())
+    if not approver:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    storage.append_audit("approver_created", {"tenant_id": tenant_id, "approver_id": approver["approver_id"]})
+    return approver
+
+
+@router.get("/tenants/{tenant_id}/approvers")
+def list_approvers(tenant_id: str, x_cyraduct_admin_key: Optional[str] = Header(None)):
+    auth.require_full_admin(x_cyraduct_admin_key)
+    return {"approvers": storage.list_approvers(tenant_id)}
+
+
+@router.post("/approvers/{approver_id}/revoke")
+def revoke_approver(approver_id: str, x_cyraduct_admin_key: Optional[str] = Header(None)):
+    """Stop a person from approving. Receipts they already approved stay valid until they expire."""
+    auth.require_full_admin(x_cyraduct_admin_key)
+    if not storage.revoke_approver(approver_id):
+        raise HTTPException(status_code=404, detail="Approver not found")
+    storage.append_audit("approver_revoked", {"approver_id": approver_id})
+    return {"approver_id": approver_id, "revoked": True}
 
 
 @router.get("/posture")

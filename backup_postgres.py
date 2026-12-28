@@ -39,7 +39,7 @@ from app.storage import (
     evidence_table,
     agent_chain_table,
     partners_table,
-    analytics_events_table, tenants_table, init_db,
+    analytics_events_table, tenants_table, approvers_table, approval_requests_table, init_db,
 )
 
 TABLES = {
@@ -51,6 +51,8 @@ TABLES = {
     "partners": partners_table,
     "analytics_events": analytics_events_table,
     "tenants": tenants_table,
+    "approvers": approvers_table,
+    "approval_requests": approval_requests_table,
 }
 
 

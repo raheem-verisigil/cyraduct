@@ -46,3 +46,9 @@ report, and request-size / rate-limit hardening. Most were added after the scope
 lock above without an entry here. This section records that they exist; it does
 not approve them. The owner should confirm or remove each, per the "How new work
 should land" rules (small, additive, isolated, reviewed line by line).
+
+## Decision: human approval belongs in Cyraduct (2026-12-28)
+
+The owner decided to concentrate on Cyraduct and to move the human approval
+step of a separate prototype into it. It adds to the receipt issuer and changes
+no existing receipt. See `docs/HUMAN_APPROVAL.md`.

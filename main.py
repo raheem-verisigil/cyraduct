@@ -18,7 +18,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.routers import advisory, attested, broker, conformance, admin, evidence, indepora, receipts as receipts_router, runtime, partners, analytics
+from app.routers import advisory, attested, broker, conformance, admin, evidence, indepora, receipts as receipts_router, runtime, partners, analytics, approvals
 from app.storage import init_db
 from app import crypto, config
 from app.rate_limit import limiter
@@ -33,7 +33,7 @@ app = FastAPI(
         "See /v1/conformance/fixtures for published test vectors, "
         "including cases the protocol must refuse."
     ),
-    version="0.3.1",
+    version="0.4.0",
 )
 
 app.state.limiter = limiter
@@ -59,6 +59,7 @@ app.include_router(receipts_router.router)
 app.include_router(runtime.router)
 app.include_router(partners.router)
 app.include_router(analytics.router)
+app.include_router(approvals.router)
 
 # Initialize storage at import time so it's ready even under test clients
 # that don't trigger startup events (and again on startup for safety).
@@ -75,7 +76,7 @@ def on_startup():
 def root():
     return {
         "service": "cyraduct",
-        "version": "0.3.1",
+        "version": "0.4.0",
         "tiers": ["advisory", "attested", "broker", "runtime"],
         "docs": "/docs",
         "public_key": "/v1/public-key",

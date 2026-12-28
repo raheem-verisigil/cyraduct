@@ -56,6 +56,9 @@ CLIENT_IP_HEADER = os.environ.get("CYRADUCT_CLIENT_IP_HEADER", "x-real-ip" if _O
 TEST_ADMIN_KEY = os.environ.get("CYRADUCT_TEST_ADMIN_KEY", "")
 TEST_AGENT_PREFIX = os.environ.get("CYRADUCT_TEST_AGENT_PREFIX", "test-")
 
+# How long an action waits for a person. The waiting action is deleted afterwards.
+APPROVAL_WINDOW_SECONDS = int(os.environ.get("CYRADUCT_APPROVAL_WINDOW_SECONDS", 24 * 3600))
+
 POLICY_PACK_DIR = os.environ.get("CYRADUCT_POLICY_DIR", "policy_packs")
 
 

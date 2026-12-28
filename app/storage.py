@@ -147,6 +147,32 @@ tenants_table = Table(
 )
 
 
+approvers_table = Table(
+    "approvers", metadata,
+    Column("approver_id", String, primary_key=True),
+    Column("tenant_id", String, nullable=False, index=True),
+    Column("name", String, nullable=False),
+    Column("key_hash", String, nullable=False, unique=True, index=True),
+    Column("created_at", String, nullable=False),
+    Column("revoked", Integer, nullable=False, default=0),
+)
+
+# An action that waits for a person. `request` holds the action itself, so that
+# the person can read it. It is deleted as soon as the action is decided or expires.
+approval_requests_table = Table(
+    "approval_requests", metadata,
+    Column("receipt_id", String, primary_key=True),
+    Column("tenant_id", String, nullable=False, index=True),
+    Column("request", Text, nullable=True),
+    Column("status", String, nullable=False),
+    Column("created_at", String, nullable=False),
+    Column("expires_at", String, nullable=False),
+    Column("decided_at", String, nullable=True),
+    Column("decided_by", String, nullable=True),
+    Column("approved_receipt_id", String, nullable=True),
+)
+
+
 def init_db():
     metadata.create_all(_engine)
     _migrate_add_consumed_at_column()
@@ -303,19 +329,23 @@ def _chain_key(agent_id: str, tenant_id: Optional[str]) -> str:
     return agent_id if not tenant_id else f"{tenant_id}::{agent_id}"
 
 
+def _write_receipt(conn, receipt: Receipt, tenant_id: Optional[str]):
+    conn.execute(sa_delete(receipts_table).where(receipts_table.c.receipt_id == receipt.receipt_id))
+    conn.execute(insert(receipts_table).values(
+        receipt_id=receipt.receipt_id,
+        agent_id=receipt.agent.agent_id,
+        issued_at=receipt.issued_at,
+        consequence_class=receipt.action.consequence_class,
+        data=receipt.model_dump_json(),
+        revoked=int(receipt.revoked),
+        tenant_id=tenant_id,
+    ))
+    _upsert_agent_chain(conn, _chain_key(receipt.agent.agent_id, tenant_id), receipt.action_hash)
+
+
 def save_receipt(receipt: Receipt, tenant_id: Optional[str] = None):
     with _lock, _engine.begin() as conn:
-        conn.execute(sa_delete(receipts_table).where(receipts_table.c.receipt_id == receipt.receipt_id))
-        conn.execute(insert(receipts_table).values(
-            receipt_id=receipt.receipt_id,
-            agent_id=receipt.agent.agent_id,
-            issued_at=receipt.issued_at,
-            consequence_class=receipt.action.consequence_class,
-            data=receipt.model_dump_json(),
-            revoked=int(receipt.revoked),
-            tenant_id=tenant_id,
-        ))
-        _upsert_agent_chain(conn, _chain_key(receipt.agent.agent_id, tenant_id), receipt.action_hash)
+        _write_receipt(conn, receipt, tenant_id)
 
 
 def get_last_receipt_hash(agent_id: str, tenant_id: Optional[str] = None) -> Optional[str]:
@@ -472,6 +502,123 @@ def revoke_tenant(tenant_id: str) -> bool:
         if res.rowcount == 0:
             return False
         conn.execute(update(receipts_table).where(receipts_table.c.tenant_id == tenant_id).values(revoked=1))
+    return True
+
+
+def create_approver(tenant_id: str, name: str) -> Optional[dict]:
+    """A person who may approve this customer's actions. The key is returned ONCE."""
+    approver_id = new_id("apr")
+    approver_key = "cya_" + secrets.token_urlsafe(32)
+    with _lock, _engine.begin() as conn:
+        active = conn.execute(
+            select(tenants_table.c.tenant_id)
+            .where(tenants_table.c.tenant_id == tenant_id, tenants_table.c.revoked == 0)
+        ).fetchone()
+        if not active:
+            return None
+        conn.execute(insert(approvers_table).values(
+            approver_id=approver_id, tenant_id=tenant_id, name=name, key_hash=_hash_api_key(approver_key),
+            created_at=datetime.now(timezone.utc).isoformat(), revoked=0,
+        ))
+    return {"approver_id": approver_id, "tenant_id": tenant_id, "name": name, "approver_key": approver_key}
+
+
+def get_approver_by_key(approver_key: str) -> Optional[dict]:
+    """The approver, unless the person or the customer has been removed."""
+    with _lock, _engine.begin() as conn:
+        row = conn.execute(
+            select(approvers_table.c.approver_id, approvers_table.c.tenant_id, approvers_table.c.name)
+            .join(tenants_table, tenants_table.c.tenant_id == approvers_table.c.tenant_id)
+            .where(
+                approvers_table.c.key_hash == _hash_api_key(approver_key),
+                approvers_table.c.revoked == 0,
+                tenants_table.c.revoked == 0,
+            )
+        ).mappings().fetchone()
+    return dict(row) if row else None
+
+
+def list_approvers(tenant_id: str) -> list:
+    with _lock, _engine.begin() as conn:
+        rows = conn.execute(
+            select(approvers_table.c.approver_id, approvers_table.c.name,
+                   approvers_table.c.created_at, approvers_table.c.revoked)
+            .where(approvers_table.c.tenant_id == tenant_id)
+            .order_by(asc(approvers_table.c.created_at))
+        ).fetchall()
+    return [{"approver_id": r[0], "name": r[1], "created_at": r[2], "revoked": bool(r[3])} for r in rows]
+
+
+def revoke_approver(approver_id: str) -> bool:
+    with _lock, _engine.begin() as conn:
+        res = conn.execute(update(approvers_table).where(approvers_table.c.approver_id == approver_id).values(revoked=1))
+    return res.rowcount > 0
+
+
+def _expire_approval_requests(conn, now: str):
+    conn.execute(
+        update(approval_requests_table)
+        .where(approval_requests_table.c.status == "pending", approval_requests_table.c.expires_at <= now)
+        .values(status="expired", request=None)
+    )
+
+
+def create_approval_request(receipt_id: str, tenant_id: str, request_json: str, window_seconds: int) -> dict:
+    now = datetime.now(timezone.utc)
+    expires_at = (now + timedelta(seconds=window_seconds)).isoformat()
+    with _lock, _engine.begin() as conn:
+        _expire_approval_requests(conn, now.isoformat())
+        conn.execute(insert(approval_requests_table).values(
+            receipt_id=receipt_id, tenant_id=tenant_id, request=request_json, status="pending",
+            created_at=now.isoformat(), expires_at=expires_at,
+        ))
+    return {"status": "pending", "approval_id": receipt_id, "expires_at": expires_at}
+
+
+def get_approval_request(receipt_id: str, tenant_id: str) -> Optional[dict]:
+    with _lock, _engine.begin() as conn:
+        _expire_approval_requests(conn, datetime.now(timezone.utc).isoformat())
+        row = conn.execute(
+            select(approval_requests_table)
+            .where(approval_requests_table.c.receipt_id == receipt_id, approval_requests_table.c.tenant_id == tenant_id)
+        ).mappings().fetchone()
+    return dict(row) if row else None
+
+
+def list_pending_approvals(tenant_id: str, limit: int = 100) -> list:
+    with _lock, _engine.begin() as conn:
+        _expire_approval_requests(conn, datetime.now(timezone.utc).isoformat())
+        rows = conn.execute(
+            select(approval_requests_table)
+            .where(approval_requests_table.c.tenant_id == tenant_id, approval_requests_table.c.status == "pending")
+            .order_by(asc(approval_requests_table.c.created_at)).limit(limit)
+        ).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def decide_approval(receipt_id: str, tenant_id: str, approver_id: str, approved: Optional[Receipt] = None) -> bool:
+    """Records one decision, and the approved receipt with it, or nothing at
+    all. Only a pending request can change, so two people deciding at the same
+    moment cannot both succeed."""
+    now = datetime.now(timezone.utc).isoformat()
+    with _lock, _engine.begin() as conn:
+        res = conn.execute(
+            update(approval_requests_table)
+            .where(
+                approval_requests_table.c.receipt_id == receipt_id,
+                approval_requests_table.c.tenant_id == tenant_id,
+                approval_requests_table.c.status == "pending",
+                approval_requests_table.c.expires_at > now,
+            )
+            .values(
+                status="approved" if approved else "refused", request=None, decided_at=now, decided_by=approver_id,
+                approved_receipt_id=approved.receipt_id if approved else None,
+            )
+        )
+        if res.rowcount != 1:
+            return False
+        if approved:
+            _write_receipt(conn, approved, tenant_id)
     return True
 
 
